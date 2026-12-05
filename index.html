@@ -53,7 +53,7 @@
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.4</span></div>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.5</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -448,6 +448,7 @@
         curOutput: '',
         waitingResult: false,
         waitTimer: null,
+        tailTimer: null,
         pendingPcm: [],
         audioChunksSent: 0,
         audioChunksRecv: 0,
@@ -889,6 +890,7 @@
           if (sc.outputTranscription?.text) {
             state.curOutput += sc.outputTranscription.text;
             flushSentences();
+            if (state.waitingResult) resetIdleFinishTimer(900);
           }
           if (sc.modelTurn?.parts) {
             for (const p of sc.modelTurn.parts) {
@@ -902,6 +904,7 @@
                   addLog('INFO', '開始接收並播報翻譯語音');
                 }
                 collectPcm24kBase64(p.inlineData.data);
+                if (state.waitingResult) resetIdleFinishTimer(900);
               }
             }
           }
@@ -1106,30 +1109,45 @@
         el.vuText.textContent = '--';
       }
 
+      function resetIdleFinishTimer(ms = 900) {
+        clearTimeout(state.waitTimer);
+        state.waitTimer = setTimeout(() => {
+          if (state.waitingResult) {
+            addLog('INFO', '語音回傳完畢，立即播報');
+            finalizeCloseAfterWait();
+          }
+        }, ms);
+      }
+
       function finishSpeaking() {
-        releaseMicOnly();
         state.waitingResult = true;
         updateButtonsUI();
-        setStatus('connecting', '翻譯與語音回傳中...');
-        addLog('INFO', `結束收音（已送出 ${state.audioChunksSent} 塊音訊），等待翻譯回傳...`);
+        setStatus('connecting', '收尾與翻譯中...');
 
-        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-          try {
-            state.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
-          } catch (e) {}
-          clearTimeout(state.waitTimer);
-          state.waitTimer = setTimeout(() => {
-            if (state.waitingResult) {
-              addLog('INFO', '等待翻譯結束，自動收線');
-              finalizeCloseAfterWait();
-            }
-          }, 6000);
-        } else {
-          finalizeCloseAfterWait();
-        }
+        // Keep mic capturing for 450ms so the final spoken syllable is never clipped!
+        clearTimeout(state.tailTimer);
+        state.tailTimer = setTimeout(() => {
+          if (!state.waitingResult) return;
+          releaseMicOnly();
+          addLog('INFO', `結束收音（已送出 ${state.audioChunksSent} 塊音訊），等待翻譯完畢...`);
+
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            try {
+              // Send 300ms silence pad + audioStreamEnd so Gemini flushes the final word cleanly
+              const silenceB64 = toBase64(new Int16Array(4800));
+              state.ws.send(JSON.stringify({ realtimeInput: { audio: { data: silenceB64, mimeType: 'audio/pcm;rate=16000' } } }));
+              state.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+            } catch (e) {}
+            // If audio already started arriving, wait just 950ms idle; otherwise give up to 4.5s max
+            resetIdleFinishTimer(state.audioChunksRecv > 0 ? 950 : 4500);
+          } else {
+            finalizeCloseAfterWait();
+          }
+        }, 450);
       }
 
       function finalizeCloseAfterWait() {
+        clearTimeout(state.tailTimer);
         clearTimeout(state.waitTimer);
         state.waitingResult = false;
         const wavUrl = playCollectedWav();
@@ -1142,6 +1160,7 @@
       }
 
       function stopSpeaking() {
+        clearTimeout(state.tailTimer);
         clearTimeout(state.waitTimer);
         state.waitingResult = false;
         if ((state.curOutput.trim() || state.curInput.trim()) && state.activeDir) {
