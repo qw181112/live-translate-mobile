@@ -53,7 +53,7 @@
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.5</span></div>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.6</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -448,10 +448,12 @@
         curOutput: '',
         waitingResult: false,
         waitTimer: null,
+        hardWaitTimer: null,
         tailTimer: null,
         pendingPcm: [],
         audioChunksSent: 0,
         audioChunksRecv: 0,
+        voicedChunksRecv: 0,
         turnPcmChunks: [],
         toastTimer: null
       };
@@ -782,19 +784,44 @@
       }
 
       function collectPcm24kBase64(b64) {
-        if (!b64) return;
+        if (!b64) return false;
         try {
           const bin = atob(b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          state.turnPcmChunks.push(bytes);
-        } catch (e) {}
+          let peak = 0;
+          const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          for (let i = 0; i + 1 < bytes.length; i += 2) {
+            const amp = Math.abs(dv.getInt16(i, true));
+            if (amp > peak) peak = amp;
+          }
+          const hasVoice = peak > 350;
+          state.turnPcmChunks.push({ bytes, hasVoice });
+          return hasVoice;
+        } catch (e) {
+          return false;
+        }
       }
 
       function playCollectedWav() {
         if (!state.turnPcmChunks || state.turnPcmChunks.length === 0) return null;
-        const wavUrl = buildWavBlobUrl(state.turnPcmChunks, 24000);
+        const chunks = state.turnPcmChunks;
         state.turnPcmChunks = [];
+
+        // Trim leading/trailing pure silence so speaker playback starts immediately
+        let first = -1, last = -1;
+        for (let i = 0; i < chunks.length; i++) {
+          if (chunks[i].hasVoice) {
+            if (first === -1) first = i;
+            last = i;
+          }
+        }
+        if (first === -1) return null;
+        const startIdx = Math.max(0, first - 1);
+        const endIdx = Math.min(chunks.length - 1, last + 1);
+        const trimmed = chunks.slice(startIdx, endIdx + 1).map((c) => c.bytes);
+
+        const wavUrl = buildWavBlobUrl(trimmed, 24000);
         if (wavUrl && state.ttsEnabled && el.ttsAudio) {
           el.ttsAudio.src = wavUrl;
           el.ttsAudio.play()
@@ -890,7 +917,7 @@
           if (sc.outputTranscription?.text) {
             state.curOutput += sc.outputTranscription.text;
             flushSentences();
-            if (state.waitingResult) resetIdleFinishTimer(900);
+            if (state.waitingResult) resetIdleFinishTimer(850);
           }
           if (sc.modelTurn?.parts) {
             for (const p of sc.modelTurn.parts) {
@@ -900,11 +927,14 @@
               }
               if (p.inlineData?.data) {
                 state.audioChunksRecv++;
-                if (state.audioChunksRecv === 1) {
-                  addLog('INFO', '開始接收並播報翻譯語音');
+                const hasVoice = collectPcm24kBase64(p.inlineData.data);
+                if (hasVoice) {
+                  state.voicedChunksRecv++;
+                  if (state.voicedChunksRecv === 1) {
+                    addLog('INFO', '開始接收翻譯語音');
+                  }
+                  if (state.waitingResult) resetIdleFinishTimer(850);
                 }
-                collectPcm24kBase64(p.inlineData.data);
-                if (state.waitingResult) resetIdleFinishTimer(900);
               }
             }
           }
@@ -1062,6 +1092,7 @@
           state.pendingPcm = [];
           state.audioChunksSent = 0;
           state.audioChunksRecv = 0;
+          state.voicedChunksRecv = 0;
           updateButtonsUI();
 
           const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1138,8 +1169,16 @@
               state.ws.send(JSON.stringify({ realtimeInput: { audio: { data: silenceB64, mimeType: 'audio/pcm;rate=16000' } } }));
               state.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
             } catch (e) {}
-            // If audio already started arriving, wait just 950ms idle; otherwise give up to 4.5s max
-            resetIdleFinishTimer(state.audioChunksRecv > 0 ? 950 : 4500);
+            // Non-resettable 3.5s hard cap guarantees playback can never get stuck
+            clearTimeout(state.hardWaitTimer);
+            state.hardWaitTimer = setTimeout(() => {
+              if (state.waitingResult) {
+                addLog('INFO', '達到等待上限，立即收線並播報');
+                finalizeCloseAfterWait();
+              }
+            }, 3500);
+            // Only voiced audio or text resets this 0.85s idle timer
+            resetIdleFinishTimer(state.voicedChunksRecv > 0 ? 900 : 3000);
           } else {
             finalizeCloseAfterWait();
           }
@@ -1149,6 +1188,7 @@
       function finalizeCloseAfterWait() {
         clearTimeout(state.tailTimer);
         clearTimeout(state.waitTimer);
+        clearTimeout(state.hardWaitTimer);
         state.waitingResult = false;
         const wavUrl = playCollectedWav();
         if ((state.curOutput.trim() || state.curInput.trim() || wavUrl) && state.activeDir) {
@@ -1162,6 +1202,7 @@
       function stopSpeaking() {
         clearTimeout(state.tailTimer);
         clearTimeout(state.waitTimer);
+        clearTimeout(state.hardWaitTimer);
         state.waitingResult = false;
         if ((state.curOutput.trim() || state.curInput.trim()) && state.activeDir) {
           addMessageBubble(state.activeDir, state.curInput, state.curOutput);
