@@ -53,7 +53,7 @@
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.3</span></div>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.4</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -139,8 +139,8 @@
       <!-- Top Half: Rotated 180° for the Other Person -->
       <div class="flex-1 rounded-3xl bg-indigo-950/45 border border-indigo-500/30 p-5 flex flex-col justify-center items-center text-center rotate-180 overflow-y-auto">
         <span id="f2fPartnerTag" class="text-[11px] font-semibold text-indigo-300 mb-2">🇯🇵 對方閱讀區 (180° 翻轉)</span>
-        <div id="f2fPartnerMain" class="text-2xl font-bold text-white leading-snug">すみません、おすすめは何ですか？</div>
-        <div id="f2fPartnerSub" class="text-xs text-indigo-200/75 mt-2">不好意思，請問有什麼推薦的嗎？</div>
+        <div id="f2fPartnerMain" class="text-2xl font-bold text-white leading-snug">Waiting for translation...</div>
+        <div id="f2fPartnerSub" class="text-xs text-indigo-200/75 mt-2">點左下角「我說中文」即可在此顯示外語給對方看</div>
       </div>
 
       <!-- Center Divider -->
@@ -153,8 +153,8 @@
       <!-- Bottom Half: Upright for You -->
       <div class="flex-1 rounded-3xl bg-emerald-950/35 border border-emerald-500/30 p-5 flex flex-col justify-center items-center text-center overflow-y-auto">
         <span class="text-[11px] font-semibold text-emerald-300 mb-2">🇹🇼 你的閱讀區</span>
-        <div id="f2fMeMain" class="text-2xl font-bold text-amber-300 leading-snug">招牌是豚骨拉麵和煎餃喔！</div>
-        <div id="f2fMeSub" class="text-xs text-slate-400 mt-2">おすすめは豚骨ラーメンと餃子ですよ！</div>
+        <div id="f2fMeMain" class="text-2xl font-bold text-amber-300 leading-snug">等待對方說話...</div>
+        <div id="f2fMeSub" class="text-xs text-slate-400 mt-2">點右下角「對方說話」即可在此顯示繁體中文</div>
       </div>
     </section>
 
@@ -296,6 +296,7 @@
       </div>
     </div>
 
+    <audio id="ttsAudio" playsinline class="hidden"></audio>
   </div>
 
   <script>
@@ -311,12 +312,54 @@
       };
 
       const LANG_META = {
-        'ja-JP': { flag: '🇯🇵', name: '日文' },
-        'en-US': { flag: '🇺🇸', name: '英文' },
-        'ko-KR': { flag: '🇰🇷', name: '韓文' },
-        'th-TH': { flag: '🇹🇭', name: '泰文' },
-        'fr-FR': { flag: '🇫🇷', name: '法文' },
-        'es-ES': { flag: '🇪🇸', name: '西班牙文' }
+        'ja-JP': {
+          flag: '🇯🇵', name: '日文',
+          f2fIdle: 'ここに翻訳が表示されます',
+          demoMeSrc: '不好意思，請問有什麼推薦的餐點嗎？',
+          demoMeTrans: 'すみません、おすすめのメニューはありますか？',
+          demoOtherSrc: '一番人気は特製ラーメンですよ！',
+          demoOtherTrans: '最受歡迎的是特製拉麵喔！'
+        },
+        'en-US': {
+          flag: '🇺🇸', name: '英文',
+          f2fIdle: 'Translation will appear here',
+          demoMeSrc: '不好意思，請問這附近有地鐵站嗎？',
+          demoMeTrans: 'Excuse me, is there a subway station nearby?',
+          demoOtherSrc: 'Yes, go straight two blocks and turn left.',
+          demoOtherTrans: '有的，往前直走兩個街口再左轉就到了。'
+        },
+        'ko-KR': {
+          flag: '🇰🇷', name: '韓文',
+          f2fIdle: '여기에 번역이 표시됩니다',
+          demoMeSrc: '不好意思，可以給我一份菜單嗎？',
+          demoMeTrans: '저기요, 메뉴판 하나 주실 수 있나요?',
+          demoOtherSrc: '네, 잠시만 기다려 주세요!',
+          demoOtherTrans: '好的，請稍等一下！'
+        },
+        'th-TH': {
+          flag: '🇹🇭', name: '泰文',
+          f2fIdle: 'คำแปลจะแสดงที่นี่',
+          demoMeSrc: '請問這道菜會很辣嗎？',
+          demoMeTrans: 'จานนี้เผ็ดมากไหมครับ/คะ?',
+          demoOtherSrc: 'เผ็ดนิดหน่อยครับ อร่อยมากเลย!',
+          demoOtherTrans: '只有一點點辣喔，非常好吃！'
+        },
+        'fr-FR': {
+          flag: '🇫🇷', name: '法文',
+          f2fIdle: 'La traduction apparaîtra ici',
+          demoMeSrc: '請問我可以刷卡嗎？',
+          demoMeTrans: 'Est-ce que je peux payer par carte ?',
+          demoOtherSrc: 'Oui, bien sûr, sans problème.',
+          demoOtherTrans: '可以，當然沒問題。'
+        },
+        'es-ES': {
+          flag: '🇪🇸', name: '西班牙文',
+          f2fIdle: 'La traducción aparecerá aquí',
+          demoMeSrc: '請問洗手間在哪裡？',
+          demoMeTrans: '¿Dónde está el baño, por favor?',
+          demoOtherSrc: 'Al fondo del pasillo, a la derecha.',
+          demoOtherTrans: '在走廊最裡面右手邊。'
+        }
       };
 
       const DEFAULT_MODELS = [
@@ -379,7 +422,8 @@
         diagDiscoverBtn: document.getElementById('diagDiscoverBtn'),
         copyLogBtn: document.getElementById('copyLogBtn'),
         clearLogBtn: document.getElementById('clearLogBtn'),
-        logConsole: document.getElementById('logConsole')
+        logConsole: document.getElementById('logConsole'),
+        ttsAudio: document.getElementById('ttsAudio')
       };
 
       const state = {
@@ -407,6 +451,7 @@
         pendingPcm: [],
         audioChunksSent: 0,
         audioChunksRecv: 0,
+        turnPcmChunks: [],
         toastTimer: null
       };
 
@@ -465,22 +510,42 @@
 
       function updateLangLabels() {
         const meta = LANG_META[el.partnerLangSelect.value] || LANG_META['ja-JP'];
-        el.talkMeSub.textContent = state.activeDir === 'me' ? '點擊結束並播報' : `翻成${meta.name}並唸出`;
-        el.talkOtherSub.textContent = state.activeDir === 'other' ? '點擊停止收音' : `${meta.name}翻中文唸給我`;
+        if (state.activeDir === 'me') {
+          el.talkMeSub.textContent = state.waitingResult ? '等待語音播報中...' : '講完點此停止並播報';
+        } else {
+          el.talkMeSub.textContent = `翻成${meta.name}並唸出`;
+        }
+        if (state.activeDir === 'other') {
+          el.talkOtherSub.textContent = state.waitingResult ? '等待翻譯回傳中...' : '講完點此停止';
+        } else {
+          el.talkOtherSub.textContent = `${meta.name}翻中文唸給我`;
+        }
         el.f2fPartnerTag.textContent = `${meta.flag} 對方閱讀區 (180° 翻轉)`;
+        if (state.messages.length === 0) {
+          el.f2fPartnerMain.textContent = meta.f2fIdle;
+          el.f2fPartnerSub.textContent = `點左下角「我說中文」即可翻成${meta.name}給對方看`;
+          el.f2fMeMain.textContent = '等待對方說話...';
+          el.f2fMeSub.textContent = `點右下角「對方說話」即可把${meta.name}翻成繁體中文`;
+        }
       }
 
       function updateButtonsUI() {
-        if (state.activeDir === 'me') {
-          el.talkMeLabel.textContent = '講話中（點停止）';
+        if (state.activeDir === 'me' && state.waitingResult) {
+          el.talkMeLabel.textContent = '⏳ 翻譯播報中...';
+          el.talkMeBtn.classList.remove('recording-ring-me');
+        } else if (state.activeDir === 'me') {
+          el.talkMeLabel.textContent = '⏹ 講完點此播報';
           el.talkMeBtn.classList.add('recording-ring-me');
         } else {
           el.talkMeLabel.textContent = '我說中文';
           el.talkMeBtn.classList.remove('recording-ring-me');
         }
 
-        if (state.activeDir === 'other') {
-          el.talkOtherLabel.textContent = '聆聽中（點停止）';
+        if (state.activeDir === 'other' && state.waitingResult) {
+          el.talkOtherLabel.textContent = '⏳ 翻譯回傳中...';
+          el.talkOtherBtn.classList.remove('recording-ring-other');
+        } else if (state.activeDir === 'other') {
+          el.talkOtherLabel.textContent = '⏹ 講完點此結束';
           el.talkOtherBtn.classList.add('recording-ring-other');
         } else {
           el.talkOtherLabel.textContent = '對方說話';
@@ -570,7 +635,7 @@
       }
 
       // ---------- Messages Rendering ----------
-      function addMessageBubble(dir, src, trans) {
+      function addMessageBubble(dir, src, trans, wavUrl = null) {
         const cleanTrans = (trans || '').trim();
         const cleanSrc = (src || '').trim();
         if (!cleanTrans && !cleanSrc) return;
@@ -590,10 +655,24 @@
           ? 'max-w-[86%] rounded-2xl rounded-br-md bg-emerald-950/75 border border-emerald-500/35 px-3.5 py-2.5 shadow'
           : 'max-w-[86%] rounded-2xl rounded-bl-md bg-slate-900/90 border border-slate-700/80 px-3.5 py-2.5 shadow';
 
+        const topBar = document.createElement('div');
+        topBar.className = 'flex items-center justify-between gap-2 mb-1';
         const tag = document.createElement('div');
-        tag.className = dir === 'me' ? 'text-[10px] font-semibold text-emerald-300 mb-1' : 'text-[10px] font-semibold text-indigo-300 mb-1';
+        tag.className = dir === 'me' ? 'text-[10px] font-semibold text-emerald-300' : 'text-[10px] font-semibold text-indigo-300';
         tag.textContent = dir === 'me' ? `🇹🇼 我 → ${meta.flag} ${meta.name}` : `${meta.flag} 對方 → 🇹🇼 繁體中文`;
-        card.appendChild(tag);
+        topBar.appendChild(tag);
+        if (wavUrl) {
+          const replayBtn = document.createElement('button');
+          replayBtn.type = 'button';
+          replayBtn.className = 'text-[10px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200';
+          replayBtn.textContent = '🔊 重播';
+          replayBtn.addEventListener('click', () => {
+            el.ttsAudio.src = wavUrl;
+            el.ttsAudio.play().catch(() => {});
+          });
+          topBar.appendChild(replayBtn);
+        }
+        card.appendChild(topBar);
 
         if (cleanSrc) {
           const sDiv = document.createElement('div');
@@ -657,40 +736,71 @@
         updateLiveBubble();
       }
 
-      // ---------- 24kHz PCM Audio Playback (with Echo Guard) ----------
-      function playPcm24kBase64(b64) {
-        if (!state.ttsEnabled || !b64) return;
+      // ---------- iPhone-Proof WAV <audio> Loudspeaker Playback ----------
+      function buildWavBlobUrl(pcmChunks, sampleRate = 24000) {
+        let totalBytes = 0;
+        for (const c of pcmChunks) totalBytes += c.length;
+        if (totalBytes === 0) return null;
+
+        const wav = new ArrayBuffer(44 + totalBytes);
+        const view = new DataView(wav);
+        const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + totalBytes, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);       // PCM header size
+        view.setUint16(20, 1, true);        // PCM format
+        view.setUint16(22, 1, true);        // Mono
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true);
+        view.setUint16(32, 2, true);        // Block align
+        view.setUint16(34, 16, true);       // Bits per sample
+        writeStr(36, 'data');
+        view.setUint32(40, totalBytes, true);
+
+        const outBytes = new Uint8Array(wav, 44);
+        let offset = 0;
+        for (const c of pcmChunks) {
+          outBytes.set(c, offset);
+          offset += c.length;
+        }
+        return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      }
+
+      function unlockIosAudioElement() {
         try {
-          if (!state.playbackCtx) {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            state.playbackCtx = new Ctx({ sampleRate: 24000 });
+          // Tiny 1-sample silent WAV unlocks iOS Safari <audio> loudspeaker on user tap
+          const silentWav = buildWavBlobUrl([new Uint8Array(400)], 24000);
+          if (silentWav && el.ttsAudio) {
+            el.ttsAudio.src = silentWav;
+            el.ttsAudio.play().catch(() => {});
           }
-          if (state.playbackCtx.state === 'suspended') {
-            state.playbackCtx.resume();
-          }
+        } catch (e) {}
+      }
+
+      function collectPcm24kBase64(b64) {
+        if (!b64) return;
+        try {
           const bin = atob(b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          const int16 = new Int16Array(bytes.buffer);
-          const float32 = new Float32Array(int16.length);
-          for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768.0;
-
-          const buf = state.playbackCtx.createBuffer(1, float32.length, 24000);
-          buf.getChannelData(0).set(float32);
-
-          const src = state.playbackCtx.createBufferSource();
-          src.buffer = buf;
-          src.connect(state.playbackCtx.destination);
-
-          const now = state.playbackCtx.currentTime;
-          const startAt = Math.max(now + 0.02, state.nextPlayTime);
-          src.start(startAt);
-          state.nextPlayTime = startAt + buf.duration;
-
-          // Echo guard: mute outgoing mic audio while phone speaker is speaking (+250ms tail)
-          const endMs = Date.now() + Math.max(0, (state.nextPlayTime - now) * 1000) + 250;
-          state.playingUntilMs = Math.max(state.playingUntilMs, endMs);
+          state.turnPcmChunks.push(bytes);
         } catch (e) {}
+      }
+
+      function playCollectedWav() {
+        if (!state.turnPcmChunks || state.turnPcmChunks.length === 0) return null;
+        const wavUrl = buildWavBlobUrl(state.turnPcmChunks, 24000);
+        state.turnPcmChunks = [];
+        if (wavUrl && state.ttsEnabled && el.ttsAudio) {
+          el.ttsAudio.src = wavUrl;
+          el.ttsAudio.play()
+            .then(() => addLog('INFO', '🔊 已透過手機喇叭播報翻譯語音'))
+            .catch((err) => addLog('WARN', `自動播報被瀏覽器阻擋，可點氣泡「🔊 重播」：${err.message}`));
+        }
+        return wavUrl;
       }
 
       // ---------- Gemini Live WebSocket ----------
@@ -791,13 +901,14 @@
                 if (state.audioChunksRecv === 1) {
                   addLog('INFO', '開始接收並播報翻譯語音');
                 }
-                playPcm24kBase64(p.inlineData.data);
+                collectPcm24kBase64(p.inlineData.data);
               }
             }
           }
           if (sc.turnComplete || sc.generationComplete) {
-            if (state.curOutput.trim() || state.curInput.trim()) {
-              addMessageBubble(dir, state.curInput, state.curOutput);
+            const wavUrl = playCollectedWav();
+            if (state.curOutput.trim() || state.curInput.trim() || wavUrl) {
+              addMessageBubble(dir, state.curInput, state.curOutput || '（語音翻譯已播報）', wavUrl);
               addLog('INFO', `翻譯完成（收到 ${state.audioChunksRecv} 個語音塊）`);
               state.curInput = '';
               state.curOutput = '';
@@ -918,6 +1029,10 @@
           finishSpeaking();
           return;
         }
+        if (state.activeDir === dir && state.waitingResult) {
+          finalizeCloseAfterWait();
+          return;
+        }
         stopSpeaking();
 
         const key = el.apiKeyInput.value.trim();
@@ -927,15 +1042,9 @@
           return;
         }
 
-        // Unlock playback AudioContext on user gesture (critical for iOS Safari!)
-        try {
-          if (!state.playbackCtx) {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            state.playbackCtx = new Ctx({ sampleRate: 24000 });
-          }
-          if (state.playbackCtx.state === 'suspended') await state.playbackCtx.resume();
-          state.nextPlayTime = state.playbackCtx.currentTime;
-        } catch (e) {}
+        // Unlock iOS Safari <audio> loudspeaker on user tap!
+        unlockIosAudioElement();
+        state.turnPcmChunks = [];
 
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
@@ -1000,6 +1109,7 @@
       function finishSpeaking() {
         releaseMicOnly();
         state.waitingResult = true;
+        updateButtonsUI();
         setStatus('connecting', '翻譯與語音回傳中...');
         addLog('INFO', `結束收音（已送出 ${state.audioChunksSent} 塊音訊），等待翻譯回傳...`);
 
@@ -1022,6 +1132,12 @@
       function finalizeCloseAfterWait() {
         clearTimeout(state.waitTimer);
         state.waitingResult = false;
+        const wavUrl = playCollectedWav();
+        if ((state.curOutput.trim() || state.curInput.trim() || wavUrl) && state.activeDir) {
+          addMessageBubble(state.activeDir, state.curInput, state.curOutput || '（語音翻譯已播報）', wavUrl);
+          state.curInput = '';
+          state.curOutput = '';
+        }
         stopSpeaking();
       }
 
@@ -1096,9 +1212,10 @@
         });
 
         el.demoBtn.addEventListener('click', () => {
-          addMessageBubble('me', '不好意思，請問可以給我英文或中文菜單嗎？', 'すみません、英語か中国語のメニューはありますか？');
-          addMessageBubble('other', 'はい、少々お待ちください！おすすめは塩ラーメンですよ。', '好的，請稍等一下！我們最推薦的是鹽味拉麵喔。');
-          showToast('已載入點餐對話預覽，可點右上角「🔄」體驗面對面 180° 翻轉！', 'info');
+          const meta = LANG_META[el.partnerLangSelect.value] || LANG_META['ja-JP'];
+          addMessageBubble('me', meta.demoMeSrc, meta.demoMeTrans);
+          addMessageBubble('other', meta.demoOtherSrc, meta.demoOtherTrans);
+          showToast(`已載入${meta.name}對話預覽，可點右上角「🔄」體驗面對面 180° 翻轉！`, 'info');
         });
 
         el.openSettingsBtn.addEventListener('click', () => el.settingsModal.classList.remove('hidden'));
