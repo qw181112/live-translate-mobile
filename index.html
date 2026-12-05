@@ -53,7 +53,7 @@
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.7</span></div>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.8</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -155,6 +155,7 @@
         <span class="text-[11px] font-semibold text-emerald-300 mb-2">🇹🇼 你的閱讀區</span>
         <div id="f2fMeMain" class="text-2xl font-bold text-amber-300 leading-snug">等待對方說話...</div>
         <div id="f2fMeSub" class="text-xs text-slate-400 mt-2">點右下角「對方說話」即可在此顯示繁體中文</div>
+        <div id="f2fMyHeard" class="hidden mt-3 max-w-full px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] text-emerald-200 leading-snug"></div>
       </div>
     </section>
 
@@ -394,6 +395,7 @@
         f2fPartnerSub: document.getElementById('f2fPartnerSub'),
         f2fMeMain: document.getElementById('f2fMeMain'),
         f2fMeSub: document.getElementById('f2fMeSub'),
+        f2fMyHeard: document.getElementById('f2fMyHeard'),
         vuBar: document.getElementById('vuBar'),
         vuText: document.getElementById('vuText'),
         quickTtsToggle: document.getElementById('quickTtsToggle'),
@@ -526,11 +528,19 @@
         }
         el.f2fPartnerTag.textContent = `${meta.flag} 對方閱讀區 (180° 翻轉)`;
         if (state.messages.length === 0) {
-          el.f2fPartnerMain.textContent = meta.f2fIdle;
-          el.f2fPartnerSub.textContent = `點左下角「我說中文」即可翻成${meta.name}給對方看`;
-          el.f2fMeMain.textContent = '等待對方說話...';
-          el.f2fMeSub.textContent = `點右下角「對方說話」即可把${meta.name}翻成繁體中文`;
+          resetFaceToFacePanels();
         }
+      }
+
+      function resetFaceToFacePanels() {
+        const meta = LANG_META[el.partnerLangSelect.value] || LANG_META['ja-JP'];
+        el.f2fPartnerTag.textContent = `${meta.flag} 對方閱讀區 (180° 翻轉)`;
+        el.f2fPartnerMain.textContent = meta.f2fIdle;
+        el.f2fPartnerSub.textContent = `點左下角「我說中文」即可翻成${meta.name}給對方看`;
+        el.f2fMeMain.textContent = '等待對方說話...';
+        el.f2fMeSub.textContent = `點右下角「對方說話」即可把${meta.name}翻成繁體中文`;
+        el.f2fMyHeard.textContent = '';
+        el.f2fMyHeard.classList.add('hidden');
       }
 
       function updateButtonsUI() {
@@ -667,6 +677,16 @@
         tag.className = dir === 'me' ? 'text-[10px] font-semibold text-emerald-300' : 'text-[10px] font-semibold text-indigo-300';
         tag.textContent = dir === 'me' ? `🇹🇼 我 → ${meta.flag} ${meta.name}` : `${meta.flag} 對方 → 🇹🇼 繁體中文`;
         topBar.appendChild(tag);
+        const btnGroup = document.createElement('div');
+        btnGroup.className = 'flex items-center gap-1.5';
+        if (dir === 'me' && cleanTrans && !cleanTrans.startsWith('（')) {
+          const verifyBtn = document.createElement('button');
+          verifyBtn.type = 'button';
+          verifyBtn.className = 'text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-200 border border-indigo-400/30';
+          verifyBtn.textContent = '🔁 驗證';
+          verifyBtn.addEventListener('click', () => runBackTranslateVerify(cleanTrans, meta.name, verifyBtn, card));
+          btnGroup.appendChild(verifyBtn);
+        }
         if (wavUrl) {
           const replayBtn = document.createElement('button');
           replayBtn.type = 'button';
@@ -676,8 +696,9 @@
             el.ttsAudio.src = wavUrl;
             el.ttsAudio.play().catch(() => {});
           });
-          topBar.appendChild(replayBtn);
+          btnGroup.appendChild(replayBtn);
         }
+        if (btnGroup.children.length > 0) topBar.appendChild(btnGroup);
         card.appendChild(topBar);
 
         if (cleanSrc) {
@@ -705,10 +726,104 @@
         if (dir === 'me') {
           el.f2fPartnerMain.textContent = cleanTrans || cleanSrc;
           el.f2fPartnerSub.textContent = cleanSrc;
+          if (cleanSrc) {
+            el.f2fMyHeard.textContent = `已辨識你說：${cleanSrc}`;
+            el.f2fMyHeard.classList.remove('hidden');
+          }
         } else {
           el.f2fMeMain.textContent = cleanTrans || cleanSrc;
           el.f2fMeSub.textContent = cleanSrc;
         }
+      }
+
+      // ---------- Back-Translation Verification (100% Free Live API) ----------
+      function runBackTranslateVerify(foreignText, langName, btn, card) {
+        const key = el.apiKeyInput.value.trim();
+        if (!key) {
+          showToast('請先設定 API Key 才能驗證翻譯', 'warn');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = '⏳ 驗證中...';
+        let box = card.querySelector('.verify-box');
+        if (!box) {
+          box = document.createElement('div');
+          box.className = 'verify-box mt-2 pt-2 border-t border-white/10 text-xs text-cyan-300 leading-relaxed';
+          card.appendChild(box);
+        }
+        box.textContent = '🔁 正在將外語回譯成繁體中文...';
+
+        const verifyModel = 'gemini-4-live';
+        const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(key)}`);
+        let outText = '';
+        let done = false;
+        const finish = (errMsg) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          try { ws.close(1000, 'VerifyDone'); } catch (e) {}
+          btn.disabled = false;
+          btn.textContent = '🔁 驗證';
+          if (errMsg) {
+            box.textContent = `⚠️ 驗證失敗：${errMsg}`;
+          } else {
+            box.textContent = `✅ 回譯確認：${outText.trim() || '（無回傳文字）'}`;
+          }
+          el.chatView.scrollTop = el.chatView.scrollHeight;
+        };
+        const timer = setTimeout(() => finish(outText ? '' : '等待逾時'), 8000);
+
+        ws.onopen = () => {
+          ws.send(JSON.stringify({
+            setup: {
+              model: `models/${verifyModel}`,
+              systemInstruction: {
+                parts: [{
+                  text: `STRICT BACK-TRANSLATOR ONLY. Translate the user's ${langName} text literally and accurately back into Taiwan Traditional Chinese (繁體中文) so the user can verify the exact meaning. Output ONLY the Traditional Chinese translation, with zero commentary.`
+                }]
+              },
+              outputAudioTranscription: {},
+              generationConfig: { responseModalities: ['AUDIO'] }
+            }
+          }));
+        };
+        ws.onmessage = async (ev) => {
+          let raw = ev.data;
+          if (raw instanceof Blob) raw = await raw.text();
+          let msg;
+          try { msg = JSON.parse(raw); } catch (e) { return; }
+          if (msg.setupComplete) {
+            ws.send(JSON.stringify({
+              clientContent: {
+                turns: [{ role: 'user', parts: [{ text: foreignText }] }],
+                turnComplete: true
+              }
+            }));
+            return;
+          }
+          if (msg.error) {
+            finish(msg.error.message || 'API 錯誤');
+            return;
+          }
+          const sc = msg.serverContent;
+          if (!sc) return;
+          if (sc.outputTranscription?.text) {
+            outText += sc.outputTranscription.text;
+            box.textContent = `✅ 回譯確認：${outText.trim()}`;
+          }
+          if (sc.modelTurn?.parts) {
+            for (const part of sc.modelTurn.parts) {
+              if (part.text) {
+                outText += part.text;
+                box.textContent = `✅ 回譯確認：${outText.trim()}`;
+              }
+            }
+          }
+          if (sc.turnComplete || sc.generationComplete) {
+            finish('');
+          }
+        };
+        ws.onerror = () => finish('連線中斷');
       }
 
       function updateLiveBubble() {
@@ -722,9 +837,15 @@
         el.liveTransText.textContent = state.curOutput;
         el.chatView.scrollTop = el.chatView.scrollHeight;
         // Live-update 180° Face-to-Face screen as translation streams in
-        if (state.activeDir === 'me' && state.curOutput.trim()) {
-          el.f2fPartnerMain.textContent = state.curOutput.trim();
-          el.f2fPartnerSub.textContent = state.curInput.trim();
+        if (state.activeDir === 'me') {
+          if (state.curInput.trim()) {
+            el.f2fMyHeard.textContent = `已辨識你說：${state.curInput.trim()}`;
+            el.f2fMyHeard.classList.remove('hidden');
+          }
+          if (state.curOutput.trim()) {
+            el.f2fPartnerMain.textContent = state.curOutput.trim();
+            el.f2fPartnerSub.textContent = state.curInput.trim();
+          }
         } else if (state.activeDir === 'other' && state.curOutput.trim()) {
           el.f2fMeMain.textContent = state.curOutput.trim();
           el.f2fMeSub.textContent = state.curInput.trim();
@@ -950,6 +1071,7 @@
             }
           }
           if (sc.turnComplete || sc.generationComplete) {
+            if (!state.activeDir) return;
             addLog('INFO', `收到整句完成訊號（有效語音塊：${state.voicedChunksRecv}）`);
             finalizeCloseAfterWait();
           }
@@ -1256,7 +1378,12 @@
 
         el.partnerLangSelect.addEventListener('change', () => {
           savePref(STORAGE.partnerLang, el.partnerLangSelect.value);
+          if (state.activeDir) stopSpeaking();
+          try { el.ttsAudio.pause(); el.ttsAudio.currentTime = 0; } catch (e) {}
           updateLangLabels();
+          resetFaceToFacePanels();
+          const meta = LANG_META[el.partnerLangSelect.value] || LANG_META['ja-JP'];
+          addLog('INFO', `已切換語言為：${meta.flag} ${meta.name}（已重置雙向畫面）`);
         });
 
         el.flipModeBtn.addEventListener('click', () => {
