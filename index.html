@@ -402,6 +402,11 @@
         discoveredCount: 0,
         curInput: '',
         curOutput: '',
+        waitingResult: false,
+        waitTimer: null,
+        pendingPcm: [],
+        audioChunksSent: 0,
+        audioChunksRecv: 0,
         toastTimer: null
       };
 
@@ -745,6 +750,15 @@
             state.wsReady = true;
             setStatus('live', dir === 'me' ? '請說中文...' : '請對方說話...');
             addLog('INFO', `WebSocket 連線就緒（${modelId}）`);
+            if (state.pendingPcm.length > 0) {
+              for (const b64 of state.pendingPcm) {
+                try {
+                  ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64, mimeType: 'audio/pcm;rate=16000' } } }));
+                  state.audioChunksSent++;
+                } catch (e) {}
+              }
+              state.pendingPcm = [];
+            }
             return;
           }
 
@@ -773,16 +787,24 @@
                 flushSentences();
               }
               if (p.inlineData?.data) {
+                state.audioChunksRecv++;
+                if (state.audioChunksRecv === 1) {
+                  addLog('INFO', '開始接收並播報翻譯語音');
+                }
                 playPcm24kBase64(p.inlineData.data);
               }
             }
           }
           if (sc.turnComplete || sc.generationComplete) {
-            if (state.curOutput.trim()) {
+            if (state.curOutput.trim() || state.curInput.trim()) {
               addMessageBubble(dir, state.curInput, state.curOutput);
+              addLog('INFO', `翻譯完成（收到 ${state.audioChunksRecv} 個語音塊）`);
               state.curInput = '';
               state.curOutput = '';
               updateLiveBubble();
+            }
+            if (state.waitingResult) {
+              finalizeCloseAfterWait();
             }
           }
         };
@@ -873,19 +895,27 @@
         const db = peak > 0.0001 ? Math.max(-60, Math.round(20 * Math.log10(peak))) : -60;
         el.vuText.textContent = db <= -60 ? '靜音' : `${db}dB`;
 
-        if (!state.ws || !state.wsReady || state.ws.readyState !== WebSocket.OPEN) return;
         const pcm16 = downsample16k(chunk, rate);
         if (pcm16.length === 0) return;
+        const b64 = toBase64(pcm16);
+        if (!state.ws || !state.wsReady || state.ws.readyState !== WebSocket.OPEN) {
+          if (state.activeDir && !state.waitingResult) {
+            state.pendingPcm.push(b64);
+            if (state.pendingPcm.length > 15) state.pendingPcm.shift();
+          }
+          return;
+        }
         try {
           state.ws.send(JSON.stringify({
-            realtimeInput: { audio: { data: toBase64(pcm16), mimeType: 'audio/pcm;rate=16000' } }
+            realtimeInput: { audio: { data: b64, mimeType: 'audio/pcm;rate=16000' } }
           }));
+          state.audioChunksSent++;
         } catch (e) {}
       }
 
       async function startSpeaking(dir) {
-        if (state.activeDir === dir) {
-          stopSpeaking();
+        if (state.activeDir === dir && !state.waitingResult) {
+          finishSpeaking();
           return;
         }
         stopSpeaking();
@@ -916,6 +946,10 @@
           state.fallbackUsed.clear();
           state.curInput = '';
           state.curOutput = '';
+          state.waitingResult = false;
+          state.pendingPcm = [];
+          state.audioChunksSent = 0;
+          state.audioChunksRecv = 0;
           updateButtonsUI();
 
           const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -955,22 +989,55 @@
         }
       }
 
+      function releaseMicOnly() {
+        if (state.scriptNode) { try { state.scriptNode.disconnect(); } catch (e) {} state.scriptNode = null; }
+        if (state.audioCtx) { try { state.audioCtx.close(); } catch (e) {} state.audioCtx = null; }
+        if (state.mediaStream) { state.mediaStream.getTracks().forEach((t) => t.stop()); state.mediaStream = null; }
+        el.vuBar.style.width = '0%';
+        el.vuText.textContent = '--';
+      }
+
+      function finishSpeaking() {
+        releaseMicOnly();
+        state.waitingResult = true;
+        setStatus('connecting', '翻譯與語音回傳中...');
+        addLog('INFO', `結束收音（已送出 ${state.audioChunksSent} 塊音訊），等待翻譯回傳...`);
+
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          try {
+            state.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+          } catch (e) {}
+          clearTimeout(state.waitTimer);
+          state.waitTimer = setTimeout(() => {
+            if (state.waitingResult) {
+              addLog('INFO', '等待翻譯結束，自動收線');
+              finalizeCloseAfterWait();
+            }
+          }, 6000);
+        } else {
+          finalizeCloseAfterWait();
+        }
+      }
+
+      function finalizeCloseAfterWait() {
+        clearTimeout(state.waitTimer);
+        state.waitingResult = false;
+        stopSpeaking();
+      }
+
       function stopSpeaking() {
-        if (state.curOutput.trim() && state.activeDir) {
+        clearTimeout(state.waitTimer);
+        state.waitingResult = false;
+        if ((state.curOutput.trim() || state.curInput.trim()) && state.activeDir) {
           addMessageBubble(state.activeDir, state.curInput, state.curOutput);
         }
         state.activeDir = null;
         state.curInput = '';
         state.curOutput = '';
+        state.pendingPcm = [];
         updateLiveBubble();
         closeWs();
-
-        if (state.scriptNode) { try { state.scriptNode.disconnect(); } catch (e) {} state.scriptNode = null; }
-        if (state.audioCtx) { try { state.audioCtx.close(); } catch (e) {} state.audioCtx = null; }
-        if (state.mediaStream) { state.mediaStream.getTracks().forEach((t) => t.stop()); state.mediaStream = null; }
-
-        el.vuBar.style.width = '0%';
-        el.vuText.textContent = '--';
+        releaseMicOnly();
         setStatus('idle', `待命中 · ${el.modelSelect.value}`);
         updateButtonsUI();
       }
