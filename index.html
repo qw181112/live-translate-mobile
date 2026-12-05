@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="theme-color" content="#070b14" />
   <title>隨身翻譯官 — Gemini 4 Live Translate</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -46,14 +46,14 @@
   <div class="w-full max-w-md min-h-[100dvh] max-h-[100dvh] flex flex-col bg-[#090e1c] sm:border-x sm:border-slate-800/80 shadow-2xl relative overflow-hidden">
 
     <!-- Top App Header -->
-    <header class="shrink-0 px-4 pb-2.5 bg-[#0c1324]/95 backdrop-blur-md border-b border-slate-800/80 z-20" style="padding-top: calc(env(safe-area-inset-top, 0px) + 14px);">
+    <header id="appHeader" class="shrink-0 px-4 pb-2.5 bg-[#0c1324]/95 backdrop-blur-md border-b border-slate-800/80 z-20" style="padding-top: calc(env(safe-area-inset-top, 0px) + 14px);">
       <div class="flex items-center justify-between gap-2 mb-2.5">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.3</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -1044,6 +1044,11 @@
 
       // ---------- Init & Events ----------
       function init() {
+        // Bulletproof iOS Dynamic Island clearance even on existing Home Screen shortcuts
+        const appHeader = document.getElementById('appHeader');
+        if (window.navigator.standalone && appHeader) {
+          appHeader.style.paddingTop = 'max(56px, calc(env(safe-area-inset-top, 0px) + 14px))';
+        }
         el.apiKeyInput.value = loadPref(STORAGE.apiKey, '');
         el.partnerLangSelect.value = loadPref(STORAGE.partnerLang, 'ja-JP');
         el.modelSelect.value = loadPref(STORAGE.model, 'gemini-4-live-translate');
