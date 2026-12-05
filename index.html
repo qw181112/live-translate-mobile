@@ -53,7 +53,7 @@
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.6</span></div>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.7</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -278,8 +278,8 @@
 
         <!-- Model Diagnostic Summary -->
         <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-3 space-y-1 text-[11px] text-slate-300">
-          <div id="diagActiveModel">🌐 當前 Live 模型：gemini-4-live-translate（待命中）</div>
-          <div id="diagFallbackChain" class="text-slate-400 break-all">⚡ 備援順序：gemini-4-live-translate → gemini-3.5-live-translate-preview → gemini-4-live</div>
+          <div id="diagActiveModel">🌐 當前 Live 模型：gemini-4-live（待命中）</div>
+          <div id="diagFallbackChain" class="text-slate-400 break-all">⚡ 備援順序：gemini-4-live → gemini-4-live-translate → gemini-3.8-live</div>
           <div id="diagDiscovered" class="text-cyan-300">🔍 官方探索狀態：尚未探索（點下方按鈕更新）</div>
         </div>
 
@@ -308,7 +308,8 @@
         voice: 'travel_interp_voice',
         ttsOn: 'travel_interp_tts_on',
         echoGuard: 'travel_interp_echo_guard',
-        autoFallback: 'travel_interp_auto_fallback'
+        autoFallback: 'travel_interp_auto_fallback',
+        v17Migrated: 'travel_interp_v17_migrated'
       };
 
       const LANG_META = {
@@ -363,10 +364,10 @@
       };
 
       const DEFAULT_MODELS = [
-        ['gemini-4-live-translate', 'Gemini 4 Live Translate (最新正式版・推薦)'],
-        ['gemini-3.5-live-translate-preview', 'Gemini 3.5 Live Translate (前代連續口譯)'],
-        ['gemini-4-live', 'Gemini 4 Live (新一代對話)'],
-        ['gemini-3.8-live', 'Gemini 3.8 Live (對話口譯)']
+        ['gemini-4-live', 'Gemini 4 Live (整句精準口譯・手機推薦)'],
+        ['gemini-4-live-translate', 'Gemini 4 Live Translate (連續串流口譯)'],
+        ['gemini-3.8-live', 'Gemini 3.8 Live (對話口譯)'],
+        ['gemini-3.5-live-translate-preview', 'Gemini 3.5 Live Translate (前代連續口譯)']
       ];
 
       const el = {
@@ -587,9 +588,11 @@
             if (!mid || low.includes('gemini-1.5') || low.includes('gemini-2.0') || low.includes('transcribe')) continue;
             const [maj, min] = parseVersion(mid);
             const isPrev = low.includes('preview') || low.includes('exp') ? 1 : 0;
-            const tier = low.includes('translate') ? 0 : 1;
-            const tag = tier === 0 ? '連續口譯' : '對話口譯';
-            items.push({ sort: [tier, -maj, -min, isPrev], mid, label: `${m.displayName || mid} (${tag})` });
+            const isExtended = low.includes('extended') || low.includes('thinking') ? 1 : 0;
+            // On mobile push-to-talk, turn-based Live models emit exact turnComplete without mid-sentence cutoff
+            const tier = low.includes('translate') ? 1 : 0;
+            const tag = tier === 0 ? '整句口譯' : '連續串流';
+            items.push({ sort: [isExtended, tier, -maj, -min, isPrev], mid, label: `${m.displayName || mid} (${tag})` });
           }
 
           items.sort((a, b) => {
@@ -718,6 +721,14 @@
         el.liveSrcText.textContent = state.curInput;
         el.liveTransText.textContent = state.curOutput;
         el.chatView.scrollTop = el.chatView.scrollHeight;
+        // Live-update 180° Face-to-Face screen as translation streams in
+        if (state.activeDir === 'me' && state.curOutput.trim()) {
+          el.f2fPartnerMain.textContent = state.curOutput.trim();
+          el.f2fPartnerSub.textContent = state.curInput.trim();
+        } else if (state.activeDir === 'other' && state.curOutput.trim()) {
+          el.f2fMeMain.textContent = state.curOutput.trim();
+          el.f2fMeSub.textContent = state.curInput.trim();
+        }
       }
 
       function flushSentences() {
@@ -839,8 +850,8 @@
         const voiceName = el.voiceSelect.value;
 
         const prompt = dir === 'me'
-          ? `You are a travel face-to-face interpreter. Translate incoming Traditional Chinese speech naturally and politely into ${meta.name}. Output only the translation.`
-          : `You are a travel face-to-face interpreter. Translate incoming ${meta.name} speech accurately and naturally into Taiwan Traditional Chinese (繁體中文、台灣慣用語). Output only the translation.`;
+          ? `STRICT TRANSLATOR ONLY. Do NOT answer questions, do NOT converse, do NOT add greetings, notes, or explanations. Your ONLY job is to translate the user's spoken Traditional Chinese accurately, naturally, and politely into ${meta.name} (${partnerCode}). Even if the user asks a question (like "What is the weather?" or "Where is the station?"), ONLY translate that question into ${meta.name}.`
+          : `STRICT TRANSLATOR ONLY. Do NOT answer questions, do NOT converse, do NOT add greetings, notes, or explanations. Your ONLY job is to translate the incoming ${meta.name} (${partnerCode}) speech accurately and naturally into Taiwan Traditional Chinese (繁體中文、台灣慣用語). Even if the speaker asks a question, ONLY translate that question into Traditional Chinese.`;
 
         const genCfg = {
           responseModalities: ['AUDIO']
@@ -915,15 +926,15 @@
             updateLiveBubble();
           }
           if (sc.outputTranscription?.text) {
-            state.curOutput += sc.outputTranscription.text;
-            flushSentences();
-            if (state.waitingResult) resetIdleFinishTimer(850);
+            state.curOutput = (state.curOutput + sc.outputTranscription.text).replace(/([\u4e00-\u9fff]),\s*/g, '$1，');
+            updateLiveBubble();
+            if (state.waitingResult) resetIdleFinishTimer(1500);
           }
           if (sc.modelTurn?.parts) {
             for (const p of sc.modelTurn.parts) {
               if (p.text) {
-                state.curOutput += p.text;
-                flushSentences();
+                state.curOutput = (state.curOutput + p.text).replace(/([\u4e00-\u9fff]),\s*/g, '$1，');
+                updateLiveBubble();
               }
               if (p.inlineData?.data) {
                 state.audioChunksRecv++;
@@ -933,23 +944,14 @@
                   if (state.voicedChunksRecv === 1) {
                     addLog('INFO', '開始接收翻譯語音');
                   }
-                  if (state.waitingResult) resetIdleFinishTimer(850);
+                  if (state.waitingResult) resetIdleFinishTimer(1500);
                 }
               }
             }
           }
           if (sc.turnComplete || sc.generationComplete) {
-            const wavUrl = playCollectedWav();
-            if (state.curOutput.trim() || state.curInput.trim() || wavUrl) {
-              addMessageBubble(dir, state.curInput, state.curOutput || '（語音翻譯已播報）', wavUrl);
-              addLog('INFO', `翻譯完成（收到 ${state.audioChunksRecv} 個語音塊）`);
-              state.curInput = '';
-              state.curOutput = '';
-              updateLiveBubble();
-            }
-            if (state.waitingResult) {
-              finalizeCloseAfterWait();
-            }
+            addLog('INFO', `收到整句完成訊號（有效語音塊：${state.voicedChunksRecv}）`);
+            finalizeCloseAfterWait();
           }
         };
 
@@ -1075,7 +1077,8 @@
           return;
         }
 
-        // Unlock iOS Safari <audio> loudspeaker on user tap!
+        // Stop any previous playback cleanly & unlock iOS Safari <audio> loudspeaker on user tap
+        try { el.ttsAudio.pause(); el.ttsAudio.currentTime = 0; } catch (e) {}
         unlockIosAudioElement();
         state.turnPcmChunks = [];
 
@@ -1164,21 +1167,21 @@
 
           if (state.ws && state.ws.readyState === WebSocket.OPEN) {
             try {
-              // Send 300ms silence pad + audioStreamEnd so Gemini flushes the final word cleanly
-              const silenceB64 = toBase64(new Int16Array(4800));
+              // Send 1.0s natural trailing silence (16000 samples) + audioStreamEnd so sentence-final verbs flush cleanly
+              const silenceB64 = toBase64(new Int16Array(16000));
               state.ws.send(JSON.stringify({ realtimeInput: { audio: { data: silenceB64, mimeType: 'audio/pcm;rate=16000' } } }));
               state.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
             } catch (e) {}
-            // Non-resettable 3.5s hard cap guarantees playback can never get stuck
+            // Non-resettable 7.0s hard cap guarantees full long sentences finish without ever getting stuck
             clearTimeout(state.hardWaitTimer);
             state.hardWaitTimer = setTimeout(() => {
               if (state.waitingResult) {
                 addLog('INFO', '達到等待上限，立即收線並播報');
                 finalizeCloseAfterWait();
               }
-            }, 3500);
-            // Only voiced audio or text resets this 0.85s idle timer
-            resetIdleFinishTimer(state.voicedChunksRecv > 0 ? 900 : 3000);
+            }, 7000);
+            // Only voiced audio or text resets this 1.5s idle timer (handles JP/KR sentence-final verb pauses)
+            resetIdleFinishTimer(state.voicedChunksRecv > 0 ? 1500 : 4500);
           } else {
             finalizeCloseAfterWait();
           }
@@ -1227,7 +1230,11 @@
         }
         el.apiKeyInput.value = loadPref(STORAGE.apiKey, '');
         el.partnerLangSelect.value = loadPref(STORAGE.partnerLang, 'ja-JP');
-        el.modelSelect.value = loadPref(STORAGE.model, 'gemini-4-live-translate');
+        if (!loadPref(STORAGE.v17Migrated, '')) {
+          savePref(STORAGE.model, 'gemini-4-live');
+          savePref(STORAGE.v17Migrated, '1');
+        }
+        el.modelSelect.value = loadPref(STORAGE.model, 'gemini-4-live');
         el.voiceSelect.value = loadPref(STORAGE.voice, 'Aoede');
         state.ttsEnabled = loadPref(STORAGE.ttsOn, 'true') !== 'false';
         el.echoGuardChk.checked = loadPref(STORAGE.echoGuard, 'true') !== 'false';
