@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="theme-color" content="#070b14" />
-  <title>隨身翻譯官 — Gemini 4 Live Translate</title>
+  <title>隨身翻譯官 v1.9 — Gemini 4 Live Translate</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -53,7 +53,7 @@
             <i data-lucide="audio-lines" class="w-5 h-5 text-white"></i>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.8</span></div>
+            <div class="flex items-center gap-1.5"><h1 class="text-sm font-bold text-white tracking-tight truncate">隨身翻譯官</h1><span class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-mono font-semibold text-indigo-300">v1.9</span></div>
             <div class="flex items-center gap-1.5">
               <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
               <span id="statusText" class="text-[11px] text-slate-400 truncate">待命中 · Gemini 4 Live</span>
@@ -62,6 +62,10 @@
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Typing Proofread & Replace Toggle -->
+          <button id="typeModeBtn" type="button" class="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors" title="打字校對翻譯（一鍵替換並複製）">
+            <i data-lucide="keyboard" class="w-4 h-4"></i>
+          </button>
           <!-- Face-to-Face 180 Flip Toggle -->
           <button id="flipModeBtn" type="button" class="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors" title="面對面 180° 雙向檢視">
             <i data-lucide="flip-vertical-2" class="w-4 h-4"></i>
@@ -159,8 +163,61 @@
       </div>
     </section>
 
+    <!-- Main Stage C: Typing Proofread & Replace View -->
+    <section id="typingView" class="hidden flex-1 overflow-y-auto px-4 py-3.5 space-y-3 min-h-0" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);">
+      <!-- Top Bar: Tone + Status -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-0.5">
+          <button id="toneCasualBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition-colors">自然口語</button>
+          <button id="tonePoliteBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition-colors">禮貌敬語</button>
+        </div>
+        <span id="typingStatusBadge" class="text-[11px] text-slate-400">停頓 0.6 秒自動翻譯</span>
+      </div>
+
+      <!-- Input Box (16px font prevents iOS Safari auto-zoom) -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-700/90 p-3 space-y-2 focus-within:border-indigo-500/80 transition-colors">
+        <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <span id="typingInputHint">🇹🇼 輸入繁體中文（停頓自動翻譯）</span>
+          <div class="flex items-center gap-2">
+            <button id="typingRestoreBtn" type="button" class="hidden text-amber-300 hover:text-amber-200 font-medium">↩ 還原原文</button>
+            <button id="typingClearBtn" type="button" class="text-slate-400 hover:text-white">清空</button>
+          </div>
+        </div>
+        <textarea id="typingInput" rows="4" placeholder="在這裡打字，例如：不好意思我現在在忙，等一下再回你..." class="w-full bg-transparent text-base text-white placeholder-slate-500 focus:outline-none resize-none leading-relaxed"></textarea>
+        <div class="flex items-center justify-between pt-1 border-t border-slate-800/80">
+          <span id="typingCharCount" class="text-[11px] text-slate-500">0 字</span>
+          <button id="typingNowBtn" type="button" class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-cyan-300 border border-slate-700 transition-colors">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>立即翻譯</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Translation + Back-Translation Verification Card -->
+      <div id="typingResultCard" class="hidden rounded-2xl bg-indigo-950/35 border border-indigo-500/35 p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span id="typingTargetLabel" class="text-[11px] font-semibold text-indigo-300">🇯🇵 日文譯文</span>
+          <div class="flex items-center gap-1.5">
+            <button id="typingSpeakBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 transition-colors">🔊 唸出</button>
+            <button id="typingRetryBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 transition-colors">🔄 重翻</button>
+          </div>
+        </div>
+        <div id="typingTransText" class="text-base font-bold text-white leading-relaxed select-all break-words"></div>
+
+        <div class="pt-2 border-t border-indigo-400/20">
+          <div class="text-[11px] font-semibold text-emerald-300 mb-1">🇹🇼 中文回譯對照組（確認語意用）</div>
+          <div id="typingBackText" class="text-xs text-emerald-100/90 leading-relaxed break-words"></div>
+        </div>
+
+        <button id="typingReplaceBtn" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.98] text-sm font-bold text-white shadow-lg shadow-emerald-950/40 transition-all flex items-center justify-center gap-1.5">
+          <i data-lucide="check-check" class="w-4 h-4"></i>
+          <span>確認替換並複製（回 LINE / DC 直接貼上）</span>
+        </button>
+      </div>
+    </section>
+
     <!-- Bottom Thumb Controls Dock -->
-    <footer class="shrink-0 px-4 pt-2.5 bg-[#0c1324]/95 backdrop-blur-md border-t border-slate-800/80 z-20" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);">
+    <footer id="appFooter" class="shrink-0 px-4 pt-2.5 bg-[#0c1324]/95 backdrop-blur-md border-t border-slate-800/80 z-20" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);">
       <!-- Audio Level & Speaker Mute Indicator -->
       <div class="flex items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2 flex-1">
@@ -310,7 +367,8 @@
         ttsOn: 'travel_interp_tts_on',
         echoGuard: 'travel_interp_echo_guard',
         autoFallback: 'travel_interp_auto_fallback',
-        v17Migrated: 'travel_interp_v17_migrated'
+        v17Migrated: 'travel_interp_v17_migrated',
+        typingTone: 'travel_interp_typing_tone'
       };
 
       const LANG_META = {
@@ -426,12 +484,40 @@
         copyLogBtn: document.getElementById('copyLogBtn'),
         clearLogBtn: document.getElementById('clearLogBtn'),
         logConsole: document.getElementById('logConsole'),
-        ttsAudio: document.getElementById('ttsAudio')
+        ttsAudio: document.getElementById('ttsAudio'),
+        typeModeBtn: document.getElementById('typeModeBtn'),
+        appFooter: document.getElementById('appFooter'),
+        typingView: document.getElementById('typingView'),
+        toneCasualBtn: document.getElementById('toneCasualBtn'),
+        tonePoliteBtn: document.getElementById('tonePoliteBtn'),
+        typingStatusBadge: document.getElementById('typingStatusBadge'),
+        typingInputHint: document.getElementById('typingInputHint'),
+        typingRestoreBtn: document.getElementById('typingRestoreBtn'),
+        typingClearBtn: document.getElementById('typingClearBtn'),
+        typingInput: document.getElementById('typingInput'),
+        typingCharCount: document.getElementById('typingCharCount'),
+        typingNowBtn: document.getElementById('typingNowBtn'),
+        typingResultCard: document.getElementById('typingResultCard'),
+        typingTargetLabel: document.getElementById('typingTargetLabel'),
+        typingSpeakBtn: document.getElementById('typingSpeakBtn'),
+        typingRetryBtn: document.getElementById('typingRetryBtn'),
+        typingTransText: document.getElementById('typingTransText'),
+        typingBackText: document.getElementById('typingBackText'),
+        typingReplaceBtn: document.getElementById('typingReplaceBtn')
       };
 
       const state = {
         activeDir: null, // null | 'me' | 'other'
         faceToFace: false,
+        typingMode: false,
+        typingTone: 'casual',
+        typingComposing: false,
+        typingTimer: null,
+        typingReqId: 0,
+        typingLastOrig: '',
+        typingLastTrans: '',
+        typingLastBack: '',
+        typingReplaced: false,
         ttsEnabled: true,
         ws: null,
         wsReady: false,
@@ -529,6 +615,9 @@
         el.f2fPartnerTag.textContent = `${meta.flag} 對方閱讀區 (180° 翻轉)`;
         if (state.messages.length === 0) {
           resetFaceToFacePanels();
+          if (state.typingMode && el.typingInput.value.trim() && !state.typingReplaced) {
+            runTypingTranslate(true);
+          }
         }
       }
 
@@ -824,6 +913,201 @@
           }
         };
         ws.onerror = () => finish('連線中斷');
+      }
+
+      // ---------- Typing Proofread & Replace (100% Free Live API) ----------
+      function setTypingMode(enabled) {
+        state.typingMode = !!enabled;
+        if (state.typingMode) {
+          if (state.activeDir) stopSpeaking();
+          state.faceToFace = false;
+          el.flipModeBtn.className = 'p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors';
+          el.chatView.classList.add('hidden');
+          el.faceToFaceView.classList.add('hidden');
+          el.faceToFaceView.classList.remove('flex');
+          el.appFooter.classList.add('hidden');
+          el.typingView.classList.remove('hidden');
+          el.typeModeBtn.className = 'p-2 rounded-xl bg-indigo-600 text-white border border-indigo-400 transition-colors';
+          const meta = LANG_META[el.partnerLangSelect.value] || LANG_META['ja-JP'];
+          el.typingTargetLabel.textContent = `${meta.flag} ${meta.name}譯文`;
+        } else {
+          el.typingView.classList.add('hidden');
+          el.appFooter.classList.remove('hidden');
+          el.chatView.classList.toggle('hidden', state.faceToFace);
+          el.faceToFaceView.classList.toggle('hidden', !state.faceToFace);
+          el.faceToFaceView.classList.toggle('flex', state.faceToFace);
+          el.typeModeBtn.className = 'p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors';
+        }
+      }
+
+      function updateTypingToneUI() {
+        const isCasual = state.typingTone === 'casual';
+        el.toneCasualBtn.className = isCasual
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition-colors'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition-colors';
+        el.tonePoliteBtn.className = !isCasual
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition-colors'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition-colors';
+      }
+
+      function parseTypingDualOutput(rawText) {
+        const txt = (rawText || '').trim();
+        const mTrans = txt.match(/\[TRANSLATION\]\s*([\s\S]*?)(?=\[BACK\]|$)/i);
+        const mBack = txt.match(/\[BACK\]\s*([\s\S]*)$/i);
+        if (mTrans) {
+          return {
+            trans: (mTrans[1] || '').trim(),
+            back: mBack ? (mBack[1] || '').trim() : ''
+          };
+        }
+        const lines = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        if (lines.length >= 2) {
+          return { trans: lines[0], back: lines.slice(1).join(' ') };
+        }
+        return { trans: txt, back: '' };
+      }
+
+      async function copyTextToClipboard(text) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (e) {}
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return !!ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function runTypingTranslate(forceRun = false) {
+        const raw = (el.typingInput.value || '').trim();
+        if (!raw) {
+          el.typingResultCard.classList.add('hidden');
+          el.typingStatusBadge.textContent = '停頓 0.6 秒自動翻譯';
+          return;
+        }
+        if (state.typingReplaced && !forceRun && raw === state.typingLastTrans) {
+          return;
+        }
+        const key = el.apiKeyInput.value.trim();
+        if (!key) {
+          showToast('請先點右上角設定 API Key', 'warn');
+          return;
+        }
+        state.typingReplaced = false;
+        state.typingLastOrig = raw;
+        el.typingRestoreBtn.classList.add('hidden');
+        el.typingInputHint.textContent = '🇹🇼 輸入繁體中文（停頓自動翻譯）';
+
+        const reqId = ++state.typingReqId;
+        const langCode = el.partnerLangSelect.value || 'ja-JP';
+        const meta = LANG_META[langCode] || LANG_META['ja-JP'];
+        const toneDesc = state.typingTone === 'polite'
+          ? 'polite, respectful, and natural (敬語／禮貌體)'
+          : 'natural, friendly, casual spoken/chat style (自然口語／聊天語氣)';
+        el.typingTargetLabel.textContent = `${meta.flag} ${meta.name}譯文`;
+        el.typingStatusBadge.textContent = '⏳ 翻譯與回譯中...';
+        el.typingResultCard.classList.remove('hidden');
+        el.typingTransText.textContent = '正在翻譯...';
+        el.typingBackText.textContent = '正在產生中文對照組...';
+
+        const liveModel = el.modelSelect.value || 'gemini-4-live';
+        const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(key)}`);
+        let outText = '';
+        let done = false;
+
+        const finish = (errMsg) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          try { ws.close(1000, 'TypeDone'); } catch (e) {}
+          if (reqId !== state.typingReqId) return;
+          if (errMsg) {
+            el.typingStatusBadge.textContent = '⚠️ 翻譯失敗';
+            el.typingTransText.textContent = `失敗：${errMsg}`;
+            el.typingBackText.textContent = '請點「重翻」再試一次';
+            return;
+          }
+          const parsed = parseTypingDualOutput(outText);
+          state.typingLastTrans = parsed.trans;
+          state.typingLastBack = parsed.back || '（請依上方外文確認）';
+          el.typingTransText.textContent = state.typingLastTrans;
+          el.typingBackText.textContent = state.typingLastBack;
+          el.typingStatusBadge.textContent = '✅ 已備妥（可確認替換）';
+        };
+
+        const timer = setTimeout(() => finish(outText ? '' : '等待逾時'), 10000);
+
+        ws.onopen = () => {
+          if (reqId !== state.typingReqId) { try { ws.close(); } catch (e) {} return; }
+          ws.send(JSON.stringify({
+            setup: {
+              model: `models/${liveModel}`,
+              systemInstruction: {
+                parts: [{
+                  text: `You are an accurate bilingual chat translator for a Taiwanese user.
+Translate the user's Traditional Chinese message into ${meta.name} (${langCode}) using a ${toneDesc}, then literally back-translate that ${meta.name} output into Taiwan Traditional Chinese so the user can verify the exact meaning.
+STRICT OUTPUT FORMAT (exactly two labeled lines, no extra text):
+[TRANSLATION] <translated message in ${meta.name} only>
+[BACK] <literal Traditional Chinese back-translation>`
+                }]
+              },
+              outputAudioTranscription: {},
+              generationConfig: { responseModalities: ['AUDIO'] }
+            }
+          }));
+        };
+
+        ws.onmessage = async (ev) => {
+          if (reqId !== state.typingReqId) return;
+          let rawMsg = ev.data;
+          if (rawMsg instanceof Blob) rawMsg = await rawMsg.text();
+          let msg;
+          try { msg = JSON.parse(rawMsg); } catch (e) { return; }
+          if (msg.setupComplete) {
+            ws.send(JSON.stringify({
+              clientContent: {
+                turns: [{ role: 'user', parts: [{ text: raw }] }],
+                turnComplete: true
+              }
+            }));
+            return;
+          }
+          if (msg.error) {
+            finish(msg.error.message || 'API 錯誤');
+            return;
+          }
+          const sc = msg.serverContent;
+          if (!sc) return;
+          if (sc.outputTranscription?.text) outText += sc.outputTranscription.text;
+          if (sc.modelTurn?.parts) {
+            for (const part of sc.modelTurn.parts) {
+              if (part.text) outText += part.text;
+            }
+          }
+          const partial = parseTypingDualOutput(outText);
+          if (partial.trans) el.typingTransText.textContent = partial.trans;
+          if (partial.back) el.typingBackText.textContent = partial.back;
+          if (sc.turnComplete || sc.generationComplete) finish('');
+        };
+
+        ws.onerror = () => finish('連線失敗');
+        ws.onclose = (ev) => {
+          if (!done && outText.trim()) finish('');
+          else if (!done && ev.code !== 1000) finish(`連線中斷 (${ev.code})`);
+        };
       }
 
       function updateLiveBubble() {
@@ -1386,7 +1670,110 @@
           addLog('INFO', `已切換語言為：${meta.flag} ${meta.name}（已重置雙向畫面）`);
         });
 
+        state.typingTone = loadPref(STORAGE.typingTone, 'casual');
+        updateTypingToneUI();
+
+        el.typeModeBtn.addEventListener('click', () => {
+          setTypingMode(!state.typingMode);
+          if (state.typingMode) {
+            setTimeout(() => el.typingInput.focus(), 80);
+          }
+        });
+
+        el.toneCasualBtn.addEventListener('click', () => {
+          state.typingTone = 'casual';
+          savePref(STORAGE.typingTone, 'casual');
+          updateTypingToneUI();
+          if (el.typingInput.value.trim() && !state.typingReplaced) runTypingTranslate(true);
+        });
+        el.tonePoliteBtn.addEventListener('click', () => {
+          state.typingTone = 'polite';
+          savePref(STORAGE.typingTone, 'polite');
+          updateTypingToneUI();
+          if (el.typingInput.value.trim() && !state.typingReplaced) runTypingTranslate(true);
+        });
+
+        el.typingInput.addEventListener('compositionstart', () => { state.typingComposing = true; });
+        el.typingInput.addEventListener('compositionend', () => {
+          state.typingComposing = false;
+          el.typingCharCount.textContent = `${el.typingInput.value.length} 字`;
+          clearTimeout(state.typingTimer);
+          state.typingTimer = setTimeout(() => runTypingTranslate(false), 600);
+        });
+        el.typingInput.addEventListener('input', () => {
+          el.typingCharCount.textContent = `${el.typingInput.value.length} 字`;
+          if (state.typingReplaced && el.typingInput.value.trim() !== state.typingLastTrans) {
+            state.typingReplaced = false;
+          }
+          if (state.typingComposing) return;
+          clearTimeout(state.typingTimer);
+          state.typingTimer = setTimeout(() => runTypingTranslate(false), 600);
+        });
+
+        el.typingNowBtn.addEventListener('click', () => {
+          clearTimeout(state.typingTimer);
+          runTypingTranslate(true);
+        });
+        el.typingRetryBtn.addEventListener('click', () => {
+          if (state.typingReplaced && state.typingLastOrig) {
+            el.typingInput.value = state.typingLastOrig;
+            state.typingReplaced = false;
+          }
+          runTypingTranslate(true);
+        });
+        el.typingClearBtn.addEventListener('click', () => {
+          clearTimeout(state.typingTimer);
+          state.typingReqId++;
+          state.typingLastOrig = '';
+          state.typingLastTrans = '';
+          state.typingLastBack = '';
+          state.typingReplaced = false;
+          el.typingInput.value = '';
+          el.typingCharCount.textContent = '0 字';
+          el.typingRestoreBtn.classList.add('hidden');
+          el.typingInputHint.textContent = '🇹🇼 輸入繁體中文（停頓自動翻譯）';
+          el.typingResultCard.classList.add('hidden');
+          el.typingStatusBadge.textContent = '停頓 0.6 秒自動翻譯';
+          el.typingInput.focus();
+        });
+        el.typingRestoreBtn.addEventListener('click', () => {
+          if (!state.typingLastOrig) return;
+          state.typingReplaced = false;
+          el.typingInput.value = state.typingLastOrig;
+          el.typingCharCount.textContent = `${el.typingInput.value.length} 字`;
+          el.typingRestoreBtn.classList.add('hidden');
+          el.typingInputHint.textContent = '🇹🇼 輸入繁體中文（停頓自動翻譯）';
+          el.typingInput.focus();
+        });
+        el.typingSpeakBtn.addEventListener('click', () => {
+          const txt = (state.typingLastTrans || '').trim();
+          if (!txt || !('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(txt);
+            u.lang = el.partnerLangSelect.value || 'ja-JP';
+            window.speechSynthesis.speak(u);
+          } catch (e) {}
+        });
+        el.typingReplaceBtn.addEventListener('click', async () => {
+          const trans = (state.typingLastTrans || '').trim();
+          if (!trans) {
+            showToast('尚未產生譯文', 'warn');
+            return;
+          }
+          state.typingReplaced = true;
+          el.typingInput.value = trans;
+          el.typingCharCount.textContent = `${trans.length} 字`;
+          el.typingRestoreBtn.classList.remove('hidden');
+          const meta = LANG_META[el.partnerLangSelect.value] || LANG_META['ja-JP'];
+          el.typingInputHint.textContent = `${meta.flag} 已替換為${meta.name}譯文`;
+          const copied = await copyTextToClipboard(trans);
+          el.typingStatusBadge.textContent = copied ? '✅ 已替換並複製' : '✅ 已替換（請手動複製）';
+          showToast(copied ? '已替換為譯文並複製！切回 LINE / DC 直接貼上即可' : '已替換輸入框文字！', 'success');
+        });
+
         el.flipModeBtn.addEventListener('click', () => {
+          if (state.typingMode) setTypingMode(false);
           state.faceToFace = !state.faceToFace;
           el.chatView.classList.toggle('hidden', state.faceToFace);
           el.faceToFaceView.classList.toggle('hidden', !state.faceToFace);
